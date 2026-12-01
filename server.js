@@ -140,7 +140,32 @@ const redactLog = l => l.replace(/"msgAttrs":\{[^}]*\}/g, '"msgAttrs":"[redacted
 const ringStream = id => ({ write(line) { const r = logRing[id] = logRing[id] || []; const t = redactLog(line.trim()); r.push(t.length > 400 ? t.slice(0, 400) : t); if (r.length > 25) r.shift(); } });
 const loggerFor = id => pino({ level: 'info' }, ringStream(id));
 const logger = pino({ level: 'silent' });
-const DEFAULT_VERSION = [2, 3000, 1043857760];
+// Last known WhatsApp Web version. WhatsApp rejects a client whose version is too old with 405
+// ("Connection Failure"), as happened on 1.12.2026 with the hardcoded 1043857760. So the current
+// revision is read from web.whatsapp.com (cached 6 hours) and this constant is only the fallback.
+const DEFAULT_VERSION = [2, 3000, 1056755207];
+// Effort ("thinking level") sent to Gemini for summaries. Empty = the model's own default.
+const THINKING_LEVELS = ['minimal', 'low', 'medium', 'high'];
+const thinkingLevel = () => (THINKING_LEVELS.includes(config.geminiThinking) ? config.geminiThinking : '');
+let waVersionCache ={ version: DEFAULT_VERSION, ts: 0 };
+async function getWaVersion(force = false) {
+  if (!force && Date.now() - waVersionCache.ts < 6 * 3600 * 1000) return waVersionCache.version;
+  try {
+    const r = await fetch('https://web.whatsapp.com/sw.js', { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(10000) });
+    const m = (await r.text()).match(/client_revision\\?":\s*(\d+)/);
+    if (m && Number(m[1]) > 1000000000) {
+      const v = [2, 3000, Number(m[1])];
+      if (v[2] !== waVersionCache.version[2]) {
+        console.log(`[WA version] ${waVersionCache.version.join('.')} -> ${v.join('.')}`);
+        notify('wa-version', `ℹ️ גרסת הלקוח של וואטסאפ עודכנה אוטומטית (${v[2]}). אין צורך לעשות דבר.`, { repeatHours: 0 });
+      }
+      waVersionCache = { version: v, ts: Date.now() };
+      return v;
+    }
+  } catch (e) { console.log(`[WA version] fetch failed (${e.message}); using ${waVersionCache.version.join('.')}`); }
+  waVersionCache.ts = Date.now() - 5.5 * 3600 * 1000; // retry in 30 minutes
+  return waVersionCache.version;
+}
 
 // Text of a message, including wrapped ones (disappearing messages, view-once), documents, polls and edits
 function extractText(message) {
@@ -286,7 +311,7 @@ async function initAccountSession(accountId, manual = false) {
     }
 
     const sock = makeWASocket({
-      version: DEFAULT_VERSION,
+      version: await getWaVersion(),
       logger: loggerFor(accountId),
       printQRInTerminal: false,
       auth: state,
@@ -418,6 +443,13 @@ async function initAccountSession(accountId, manual = false) {
           return;
         }
         const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
+        if (statusCode === 405) {
+          waVersionCache.ts = 0; // an outdated client version: read the current one on the next try (automatic update)
+          const s5 = sessions[accountId];
+          s5.f405 = (s5.f405 || []).filter(t => Date.now() - t < 30 * 60 * 1000).concat(Date.now());
+          // The version is refreshed on every retry, so a 405 that keeps coming back means the Baileys library itself is outdated
+          if (s5.f405.length >= 5) notify('wa405', `⚠️ וואטסאפ דוחה את החיבור (405) שוב ושוב, גם אחרי עדכון גרסה אוטומטי. כנראה צריך לעדכן את ספריית Baileys בשרת: npm install @whiskeysockets/baileys@latest והפעלה מחדש של השירות whatsapp-summarizer.`, { repeatHours: 6 });
+        }
         const s = sessions[accountId];
         { const err = lastDisconnect?.error; console.log(`[${accountId}] Close reason: ${err?.message} | ${JSON.stringify(err?.data || err?.output?.payload || {}).slice(0, 200)} | last log: ${(logRing[accountId] || []).slice(-8).join(' ¦ ')}`); }
         // Keep a 30-minute record of drops: a link that keeps falling is reported (healthTick) even when
@@ -1076,13 +1108,14 @@ async function summarizeAccount(accountId, targetJids = null, scheduleLabel = ''
   let lastErr = '';
   let usedModel = '';
   for (const model of models) {
+    let useThinking = Boolean(thinkingLevel()); // dropped for a model that rejects the setting
     for (let attempt = 1; attempt <= 2; attempt++) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
       try {
         response = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.geminiApiKey },
-          body: JSON.stringify({ contents: [{ parts: [{ text: fullPrompt }] }] }),
+          body: JSON.stringify({ contents: [{ parts: [{ text: fullPrompt }] }], ...(useThinking ? { generationConfig: { thinkingConfig: { thinkingLevel: thinkingLevel() } } } : {}) }),
           signal: AbortSignal.timeout(45000)
         });
       } catch (e) {
@@ -1096,7 +1129,9 @@ async function summarizeAccount(accountId, targetJids = null, scheduleLabel = ''
       bumpDaily(dailyStats, dayKey(), accountId, 'modelFail');
       console.error(`[summary] ${lastErr}`);
       const retryable = [429, 500, 503].includes(response.status);
+      const thinkingRejected = response.status === 400 && useThinking && /thinking/i.test(lastErr);
       response = null;
+      if (thinkingRejected) { useThinking = false; console.log(`[summary] ${model} does not accept the effort level - retrying without it`); continue; }
       if (!retryable) break;
       await new Promise(r => setTimeout(r, 4000));
     }
@@ -1177,17 +1212,20 @@ function dailyJobs() {
   return collectionJobs(config.accounts);
 }
 
-// One summary at a time on the whole Pi (memory, and no duplicate sends). A scheduled run waits for
-// the current one; a manual request while one is running is refused instead of being queued behind it.
+// One summary at a time on the whole Pi (memory, and no duplicate sends). Every other request, manual or
+// scheduled, waits in a first-come-first-served queue and runs when the one before it ends.
 let activeRun = null;
-async function runExclusive(info, fn, wait = false) {
-  while (activeRun) {
-    if (!wait) { const e = new Error(`כבר רץ סיכום: ${activeRun.label.replace(/^אוסף: /, '')}. נסו שוב כשיסתיים.`); e.busy = true; throw e; }
-    await new Promise(r => setTimeout(r, 2000));
+const waitingRuns = []; // { info, go }
+async function runExclusive(info, fn) {
+  if (activeRun) await new Promise(go => waitingRuns.push({ info, go }));
+  else activeRun = { ...info, since: Date.now() };
+  try { return await fn(); }
+  finally {
+    const next = waitingRuns.shift();
+    if (next) { activeRun = { ...next.info, since: Date.now() }; next.go(); } else activeRun = null;
   }
-  activeRun = { ...info, since: Date.now() };
-  try { return await fn(); } finally { activeRun = null; }
 }
+const sameRun = (a, accountId, label) => a && a.accountId === accountId && a.label === label;
 
 async function schedulerTick() {
   const now = new Date();
@@ -1223,7 +1261,7 @@ async function schedulerTick() {
     const started = Date.now();
     let failed = false;
     try {
-      await runExclusive({ accountId: job.accId, label: job.label }, () => summarizeAccount(job.accId, job.jids, job.label, 'yesterday', { ...(job.meta || {}), jobKey: job.key }), true);
+      await runExclusive({ accountId: job.accId, label: job.label }, () => summarizeAccount(job.accId, job.jids, job.label, 'yesterday', { ...(job.meta || {}), jobKey: job.key }));
     } catch (err) {
       failed = true;
       console.error(`[Scheduler] Error in ${job.label} for ${job.accId}:`, err.message);
@@ -1531,6 +1569,7 @@ app.get('/api/status', (req, res) => {
     me: { accountId: req.me.accountId, manager: req.me.manager, authEnabled: authEnabled(), manager_id: managerId(),
       passwords: req.me.manager ? Object.fromEntries(Object.entries(config.accounts).map(([id, a]) => [id, Boolean(a.auth && a.auth.hash)])) : undefined },
     running: activeRun ? { accountId: activeRun.accountId, label: activeRun.label, since: activeRun.since } : null,
+    queue: waitingRuns.map(w => ({ accountId: w.info.accountId, label: w.info.label })),
     // the first minutes after a start are always busy (reconnect, offline messages): not reported as overload
     health: { lagMs: process.uptime() > 600 ? Math.max(loopLag.worst, ...loopLag.windows.slice(-1)) : 0 },
     port: config.port,
@@ -1651,6 +1690,15 @@ app.get('/api/gemini/models', async (req, res) => {
   } catch (e) {
     res.json({ ok: false, error: e.message, models: [], selected: config.geminiModel || '' });
   }
+});
+
+app.get('/api/gemini/effort', (req, res) => res.json({ ok: true, effort: thinkingLevel() }));
+app.post('/api/gemini/effort', (req, res) => {
+  const effort = String((req.body || {}).effort || '').trim();
+  if (effort && !THINKING_LEVELS.includes(effort)) return res.status(400).json({ error: 'רמה לא תקינה' });
+  config.geminiThinking = effort;
+  saveConfig(true);
+  res.json({ ok: true, effort });
 });
 
 app.post('/api/gemini/model', (req, res) => {
@@ -1887,16 +1935,18 @@ app.delete('/api/accounts/:id/collections/:cid', (req, res) => {
 app.post('/api/accounts/:id/summarize', async (req, res) => {
   const { id } = req.params;
   const { jid, jids, label, collectionId } = req.body || {};
-  try {
-    const targetJids = Array.isArray(jids) && jids.length ? jids : (jid ? [jid] : null);
-    const lbl = label || (jid ? 'סיכום קבוצה ממוקד' : 'יזום');
-    const summary = await runExclusive({ accountId: id, label: lbl }, () => summarizeAccount(id, targetJids, lbl, '24h', collectionId ? { collectionId } : {}));
-    const last = sendHistory.filter(h => h.accountId === id).slice(-1)[0];
-    res.json({ ok: true, summary, delivery: last && last.status });
-  } catch (err) {
-    if (!err.busy) console.error(`[summarize] ${err.message}`);
-    res.status(err.busy ? 409 : 500).json({ ok: false, busy: Boolean(err.busy), error: err.busy ? err.message : (/^Gemini API error|No summary text/.test(err.message) ? 'שירות ה-AI לא זמין או עמוס כרגע. נסו שוב בעוד רגע.' : 'הסיכום נכשל. הפרטים ביומן השרת.') });
+  if (!config.accounts[id]) return res.status(404).json({ ok: false, error: 'Account not found' });
+  const targetJids = Array.isArray(jids) && jids.length ? jids : (jid ? [jid] : null);
+  const lbl = label || (jid ? 'סיכום קבוצה ממוקד' : 'יזום');
+  // The same summary already running or waiting is not queued twice
+  if (sameRun(activeRun, id, lbl) || waitingRuns.some(w => sameRun(w.info, id, lbl))) {
+    return res.json({ ok: true, duplicate: true, ahead: sameRun(activeRun, id, lbl) ? 0 : 1 + waitingRuns.findIndex(w => sameRun(w.info, id, lbl)) });
   }
+  const ahead = (activeRun ? 1 : 0) + waitingRuns.length;
+  // Runs in the background: the request returns at once, the result appears in the history
+  runExclusive({ accountId: id, label: lbl }, () => summarizeAccount(id, targetJids, lbl, '24h', collectionId ? { collectionId } : {}))
+    .catch(err => console.error(`[summarize] ${lbl}: ${err.message}`));
+  res.json({ ok: true, queued: ahead > 0, ahead });
 });
 
 // API: Add new account
@@ -1932,6 +1982,31 @@ app.post('/api/accounts/:id/relink', (req, res) => {
   if (!config.accounts[id]) return res.status(404).json({ error: 'Account not found' });
   initAccountSession(id, true);
   res.json({ ok: true });
+});
+
+// API: Disconnect from WhatsApp. Unlinks the device on the phone (when the connection is up), deletes the
+// saved link and pauses the account. Settings, collections and saved messages stay. Linking again needs a QR.
+app.post('/api/accounts/:id/disconnect', async (req, res) => {
+  const id = req.params.id;
+  if (!config.accounts[id]) return res.status(404).json({ error: 'Account not found' });
+  const s = sessions[id] = sessions[id] || {};
+  const sock = s.sock;
+  s.gen = (s.gen || 0) + 1; // ignore everything the old socket still emits (no auto-reconnect)
+  s.sock = null;
+  let unlinkedOnPhone = false;
+  if (sock && s.status === 'connected') {
+    try { await Promise.race([sock.logout(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))]); unlinkedOnPhone = true; }
+    catch (e) { console.log(`[${id}] disconnect: remote logout failed (${e.message}); deleting the local link only.`); }
+  }
+  try { sock && sock.end(); } catch (e) {}
+  const dir = path.join(AUTH_DIR, id);
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir + '.prev', { recursive: true, force: true });
+  s.status = 'paused'; s.qr = null; s.user = null; s.registered = false; s.downSince = null; s.drops = [];
+  config.accounts[id].wasLinked = false; // an intentional disconnect is not a "lost link" alert
+  saveConfig(true);
+  console.log(`[${id}] Disconnected from the dashboard (unlinked on phone: ${unlinkedOnPhone}).`);
+  res.json({ ok: true, unlinkedOnPhone });
 });
 
 // API: Link the phone again so WhatsApp sends recent history (yesterday + today are kept).

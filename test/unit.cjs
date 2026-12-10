@@ -69,6 +69,25 @@ const delayFor = n => Math.min(5000 * 2 ** Math.max(0, n - 3), 2 * 60 * 1000);
 t('backoff: first drops reconnect after 5s', () => assert.deepStrictEqual([1, 2, 3].map(delayFor), [5000, 5000, 5000]));
 t('backoff: grows and caps at 2 minutes', () => assert.deepStrictEqual([4, 5, 8, 20].map(delayFor), [10000, 20000, 120000, 120000]));
 
+// several "extra numbers", separated by commas / semicolons / new lines
+eval(grab('customPhones').replace('function customPhones', 'global.customPhones = function'));
+eval(grab('formatWhatsAppJid').replace('function formatWhatsAppJid', 'global.formatWhatsAppJid = function'));
+t('customPhones: one number', () => assert.deepStrictEqual(customPhones('052-1234567'), ['052-1234567']));
+t('customPhones: comma, semicolon, new line', () => assert.deepStrictEqual(customPhones('052-1234567, 054-7654321;+972 50 1112223\n0531112223'), ['052-1234567', '054-7654321', '+972 50 1112223', '0531112223']));
+t('customPhones: empty pieces and short junk are dropped', () => assert.deepStrictEqual(customPhones(' ,052-1234567,, 123 ,'), ['052-1234567']));
+t('customPhones: empty / missing', () => { assert.deepStrictEqual(customPhones(''), []); assert.deepStrictEqual(customPhones(undefined), []); });
+t('customPhones -> jids: local and international forms agree', () => assert.deepStrictEqual(customPhones('0521234567, +972-52-123-4567').map(formatWhatsAppJid), ['972521234567@s.whatsapp.net', '972521234567@s.whatsapp.net']));
+// property: any list of valid numbers joined with any separators comes back whole and in order (seeded, no dependency)
+t('customPhones: join/split round trip (500 random cases)', () => {
+  let seed = 12345; const rnd = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+  const seps = [',', ', ', ';', '\n', ' ;  ', ',,'];
+  for (let i = 0; i < 500; i++) {
+    const nums = Array.from({ length: 1 + rnd(5) }, () => '05' + String(10000000 + rnd(89999999)));
+    const joined = nums.map((p, k) => (k ? seps[rnd(seps.length)] : '') + p).join('') + (rnd(2) ? seps[rnd(seps.length)] : '');
+    assert.deepStrictEqual(customPhones(joined), nums, joined);
+  }
+});
+
 // static checks on the source
 t('no leftover stanza diagnostics', () => assert.ok(!src.includes('Stanzas/2min')));
 t('every fs.writeFileSync of state is atomic (tmp + rename)', () => {

@@ -418,7 +418,8 @@
           <div class="card set">
             <div class="set-row"><span class="ri"><svg viewBox="0 0 24 24"><path d="M21 4 3 11l7 3 3 7 8-17Z"/></svg></span><div class="txt"><div class="lbl">שליחה לחשבון שלי</div><div class="d">בשיחה האישית שלי בוואטסאפ</div></div><button class="sw-hit" data-act="tgSelf" aria-label="שליחה לחשבון שלי"><span class="sw" id="swSelf" role="switch" aria-checked="false"></span></button></div>
             <div class="set-row"><span class="ri"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7"/></svg></span><div class="txt"><div class="lbl">גם למספר נוסף</div><div class="d" id="extraD">לא מופעל</div></div><button class="sw-hit" data-act="tgExtra" aria-label="שליחה גם למספר נוסף"><span class="sw" id="swExtra" role="switch" aria-checked="false"></span></button></div>
-            <div class="set-row" id="extraRow" hidden><input type="tel" id="extraPhone" class="field" placeholder="למשל 052-1234567" inputmode="tel" aria-label="מספר נוסף"></div>
+            <div class="set-row" id="extraRow" hidden><input type="tel" id="extraPhone" class="field" placeholder="למשל 052-1234567, 054-7654321" inputmode="tel" aria-label="מספרים נוספים, מופרדים בפסיק"></div>
+            <div class="set-row"><span class="ri"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3"/></svg></span><div class="txt"><div class="lbl">בדיקת שליחה</div><div class="d">שולח עכשיו דוח מצב קצר לכל הנמענים שמוגדרים כאן</div></div><button class="btn small" data-act="testReport">שליחת בדיקה</button></div>
           </div>
         </div>
 
@@ -760,7 +761,8 @@
     set($('#swSelf'), a.sendToSelf !== false);
     set($('#swExtra'), !!a.sendToCustomPhone);
     $('#extraRow').hidden = !a.sendToCustomPhone;
-    $('#extraD').textContent = a.sendToCustomPhone ? (a.customPhone ? 'פעיל' : 'לא הוזן מספר') : 'כבוי';
+    const nPh = (a.customPhone || '').split(/[,;\n]+/).filter(p => p.replace(/[^0-9]/g, '').length >= 9).length;
+    $('#extraD').textContent = a.sendToCustomPhone ? (nPh > 1 ? `פעיל (${nPh} מספרים)` : nPh ? 'פעיל' : 'לא הוזן מספר') : 'כבוי';
     const ph = $('#extraPhone'); if (document.activeElement !== ph) ph.value = a.customPhone || '';
     const pr = $('#prompt'); if (document.activeElement !== pr && !pr.dataset.dirty) pr.value = a.prompt || '';
     const who = a.user && a.user.id ? phone(a.user.id) : '';
@@ -1378,6 +1380,16 @@
     async tgSelf() {
       const a = acc(); a.sendToSelf = a.sendToSelf === false; renderSettings(a);
       await api(`/api/accounts/${cur}/delivery-settings`, 'POST', { sendToSelf: a.sendToSelf }); toast('ההגדרה נשמרה בהצלחה');
+    },
+    async testReport() {
+      // save a number that was typed but not yet saved, so the test goes to what is on screen
+      const ph = $('#extraPhone');
+      if (acc().sendToCustomPhone && ph.value !== (acc().customPhone || '')) await api(`/api/accounts/${cur}/delivery-settings`, 'POST', { customPhone: ph.value });
+      const d = await api(`/api/accounts/${cur}/test-report`, 'POST');
+      if (!d.ok) return toast(d.error || 'השליחה נכשלה. נא לנסות שוב.', 5000, 'err');
+      const to = d.recipients === 1 ? 'לנמען אחד' : `ל-${d.recipients} נמענים`;
+      toast(d.connected ? `דוח הבדיקה נשלח ${to}` : `דוח הבדיקה ממתין בתור ויישלח ${to} כשהחיבור יחזור`, 4500);
+      load(true);
     },
     async tgExtra() {
       const a = acc(); a.sendToCustomPhone = !a.sendToCustomPhone; renderSettings(a);

@@ -418,7 +418,8 @@
           <div class="card set">
             <div class="set-row"><span class="ri"><svg viewBox="0 0 24 24"><path d="M21 4 3 11l7 3 3 7 8-17Z"/></svg></span><div class="txt"><div class="lbl">שליחה לחשבון שלי</div><div class="d">בשיחה האישית שלי בוואטסאפ</div></div><button class="sw-hit" data-act="tgSelf" aria-label="שליחה לחשבון שלי"><span class="sw" id="swSelf" role="switch" aria-checked="false"></span></button></div>
             <div class="set-row"><span class="ri"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7"/></svg></span><div class="txt"><div class="lbl">גם למספר נוסף</div><div class="d" id="extraD">לא מופעל</div></div><button class="sw-hit" data-act="tgExtra" aria-label="שליחה גם למספר נוסף"><span class="sw" id="swExtra" role="switch" aria-checked="false"></span></button></div>
-            <div class="set-row" id="extraRow" hidden><input type="tel" id="extraPhone" class="field" placeholder="למשל 052-1234567" inputmode="tel" aria-label="מספר נוסף"></div>
+            <div class="set-row" id="extraRow" hidden><input type="tel" id="extraPhone" class="field" placeholder="למשל 052-1234567, 054-7654321" inputmode="tel" aria-label="מספרים נוספים, מופרדים בפסיק"></div>
+            <div class="set-row"><span class="ri"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3"/></svg></span><div class="txt"><div class="lbl">בדיקת שליחה</div><div class="d">שולח עכשיו דוח מצב קצר לכל הנמענים שמוגדרים כאן</div></div><button class="btn small" data-act="testReport">שליחת בדיקה</button></div>
           </div>
         </div>
 
@@ -760,7 +761,8 @@
     set($('#swSelf'), a.sendToSelf !== false);
     set($('#swExtra'), !!a.sendToCustomPhone);
     $('#extraRow').hidden = !a.sendToCustomPhone;
-    $('#extraD').textContent = a.sendToCustomPhone ? (a.customPhone ? 'פעיל' : 'לא הוזן מספר') : 'כבוי';
+    const nPh = (a.customPhone || '').split(/[,;\n]+/).filter(p => p.replace(/[^0-9]/g, '').length >= 9).length;
+    $('#extraD').textContent = a.sendToCustomPhone ? (nPh > 1 ? `פעיל (${nPh} מספרים)` : nPh ? 'פעיל' : 'לא הוזן מספר') : 'כבוי';
     const ph = $('#extraPhone'); if (document.activeElement !== ph) ph.value = a.customPhone || '';
     const pr = $('#prompt'); if (document.activeElement !== pr && !pr.dataset.dirty) pr.value = a.prompt || '';
     const who = a.user && a.user.id ? phone(a.user.id) : '';
@@ -1054,6 +1056,7 @@
     const a = acc(); const c = id ? a.collections[id] : null;
     const groups = a.monitoredGroups || {};
     editor = { id: c ? c.id : null, selected: new Set(c ? c.jids : []), enabled: c ? c.enabled !== false : true };
+    const prioOn = !!(c && c.priority);
     editor.order = Object.keys(groups).sort((x, y) => {
       const sx = editor.selected.has(x) ? 1 : 0, sy = editor.selected.has(y) ? 1 : 0;
       if (sx !== sy) return sy - sx;
@@ -1072,7 +1075,9 @@
       <div class="pick" id="ePick"></div>
       <label class="lbl2" for="ePrompt">הנחיה נוספת לאוסף <span class="muted" style="font-weight:400">(לא חובה)</span></label>
       <textarea id="ePrompt" class="field" rows="4" maxlength="1500" placeholder="מה חשוב או לא חשוב דווקא באוסף הזה. למשל: התמקד בהסעות ובאסיפות הורים">${esc((c && c.prompt) || '')}</textarea>
-      <p class="hint" style="margin-top:6px">הנחיה זו מצטרפת להנחיה הכללית שבהגדרות ומשלימה אותה עבור אוסף זה.</p>`,
+      <p class="hint" style="margin-top:6px">הנחיה זו מצטרפת להנחיה הכללית שבהגדרות ומשלימה אותה עבור אוסף זה.</p>
+      <div class="set-row" style="margin-top:10px"><div class="txt"><div class="lbl">סינון הודעות חשובות</div><div class="d">רק הודעות חשובות או דחופות נכנסות לסיכום, מסומנות 🔴🟠🟡 (Gemini Decision 2). אם אין כאלה, לא נשלח סיכום. הסינון מנוסח לעבודה.</div></div>
+        <button class="sw-hit" data-act="tgEditorPriority" aria-label="סינון הודעות חשובות"><span class="sw" id="ePrio" role="switch" aria-checked="${prioOn}"></span></button></div>`,
       `${c ? '<button class="btn danger" data-act="delCol">מחיקה</button>' : ''}<button class="btn" data-act="closeSheet">ביטול</button><button class="btn primary" data-act="saveCol">שמירה</button>`);
     renderPicker();
   }
@@ -1096,7 +1101,7 @@
     const has = $('#eHas').getAttribute('aria-checked') === 'true';
     const time = has ? $('#eTime').value : null;
     if (has && !time) return toast('יש לבחור שעה');
-    const d = await api(`/api/accounts/${cur}/collections`, 'POST', { id: editor.id, name, time, jids: [...editor.selected], enabled: editor.enabled, prompt: $('#ePrompt').value });
+    const d = await api(`/api/accounts/${cur}/collections`, 'POST', { id: editor.id, name, time, jids: [...editor.selected], enabled: editor.enabled, prompt: $('#ePrompt').value, priority: $('#ePrio').getAttribute('aria-checked') === 'true' });
     if (!d.ok) return toast(d.error || 'השמירה נכשלה');
     closeSheet(); toast('האוסף נשמר'); load(true);
   }
@@ -1362,6 +1367,9 @@
       const sw = $('#eHas'); const on = sw.getAttribute('aria-checked') !== 'true';
       sw.setAttribute('aria-checked', on); $('#eTime').hidden = !on;
     },
+    async tgEditorPriority() {
+      const sw = $('#ePrio'); sw.setAttribute('aria-checked', sw.getAttribute('aria-checked') !== 'true');
+    },
     async saveCol() { await saveEditor(); },
     async delCol() {
       const id = editor && editor.id; if (!id) return;
@@ -1378,6 +1386,16 @@
     async tgSelf() {
       const a = acc(); a.sendToSelf = a.sendToSelf === false; renderSettings(a);
       await api(`/api/accounts/${cur}/delivery-settings`, 'POST', { sendToSelf: a.sendToSelf }); toast('ההגדרה נשמרה בהצלחה');
+    },
+    async testReport() {
+      // save a number that was typed but not yet saved, so the test goes to what is on screen
+      const ph = $('#extraPhone');
+      if (acc().sendToCustomPhone && ph.value !== (acc().customPhone || '')) await api(`/api/accounts/${cur}/delivery-settings`, 'POST', { customPhone: ph.value });
+      const d = await api(`/api/accounts/${cur}/test-report`, 'POST');
+      if (!d.ok) return toast(d.error || 'השליחה נכשלה. נא לנסות שוב.', 5000, 'err');
+      const to = d.recipients === 1 ? 'לנמען אחד' : `ל-${d.recipients} נמענים`;
+      toast(d.connected ? `דוח הבדיקה נשלח ${to}` : `דוח הבדיקה ממתין בתור ויישלח ${to} כשהחיבור יחזור`, 4500);
+      load(true);
     },
     async tgExtra() {
       const a = acc(); a.sendToCustomPhone = !a.sendToCustomPhone; renderSettings(a);

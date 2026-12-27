@@ -41,6 +41,28 @@ const dl = await call('POST', '/api/accounts/main/delivery-settings', { sendToSe
 t('settings response has no password hash', dl.j && dl.j.account && !('auth' in dl.j.account) && !JSON.stringify(dl.j).includes('"hash"'));
 const st2 = JSON.stringify(st.j);
 t('status never contains hash/salt/api key', !/"hash"|"salt"|geminiApiKey/.test(st2));
+// memory API security & account isolation
+const memGet = await call('GET', '/api/accounts/main/memory');
+t('memory GET works with cookie', memGet.status === 200 && memGet.j && memGet.j.ok === true);
+const memAnc = await call('POST', '/api/accounts/main/memory/anchor', { category: 'role', text: 'מורה לביולוגיה' });
+t('memory anchor created', memAnc.status === 200 && memAnc.j && memAnc.j.anchor && memAnc.j.anchor.id);
+const memBadSlug = await call('DELETE', '/api/accounts/main/memory/entity/__proto__');
+t('memory entity __proto__ -> 400', memBadSlug.status === 400);
+const memTrav = await call('DELETE', '/api/accounts/main/memory/entity/..%2F..%2Fconfig');
+t('memory entity traversal -> 400', memTrav.status === 400);
+// add second account with its own password and verify strict memory vault isolation
+const addWife = await call('POST', '/api/accounts/add', { id: 'wife', name: 'איילת' });
+t('second account created', addWife.status === 200 && addWife.j && addWife.j.ok === true);
+const setWifePw = await call('POST', '/api/auth/password', { accountId: 'wife', password: 'wife secret password' });
+t('second account password set', setWifePw.status === 200 && setWifePw.j && setWifePw.j.ok === true);
+const savedMgr = jar; jar = '';
+t('memory GET without cookie -> 401', (await call('GET', '/api/accounts/main/memory')).status === 401);
+const wifeLogin = await call('POST', '/api/auth/login', { password: 'wife secret password' });
+t('second account login ok', wifeLogin.status === 200 && wifeLogin.j && wifeLogin.j.accountId === 'wife');
+t('second account sees own empty memory', (await call('GET', '/api/accounts/wife/memory')).j?.anchors?.length === 0);
+t('second account blocked from main memory (403)', (await call('GET', '/api/accounts/main/memory')).status === 403);
+t('second account blocked from editing main memory (403)', (await call('POST', '/api/accounts/main/memory/anchor', { text: 'x' })).status === 403);
+jar = savedMgr;
 t('static: path traversal blocked', (await fetch(B + '/..%2f..%2fserver.js')).status !== 200 || !(await (await fetch(B + '/..%2f..%2fserver.js')).text()).includes('express'));
 t('static: server.js not served', !(await (await fetch(B + '/server.js')).text()).includes("import express"));
 t('static: config.json not served', (await fetch(B + '/config.json')).status === 404);

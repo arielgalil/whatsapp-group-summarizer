@@ -4,14 +4,16 @@
 // message line with a tag, and is told to open the summary with the tagged items.
 // Any failure returns null: the caller writes the ordinary summary.
 
-export const PRIORITY_MODEL = 'gemini-decision-1';
+export const PRIORITY_MODEL = 'gemini-decision-2';
 export const MAX_PRIORITY_MESSAGES = 100; // ~450 tokens a message; the free tier allows 50,000 tokens a minute
 export const THRESHOLD = 0.6;
 
 // msgs: [{ group, sender, text }] in the order they will appear in the summary
-export function buildDecisionRequest(msgs, today) {
+export function buildDecisionRequest(msgs, today, context = '') {
   const lines = msgs.map((m, i) => `[${i + 1}] (${m.group}) ${m.sender}: ${String(m.text).replace(/\s+/g, ' ').slice(0, 600)}`);
-  const input = `היום ${today}. לפניך הודעות מקבוצות וואטסאפ של עבודה, ממוספרות. אני המשתמש, ו"אני" בשם השולח הוא אני.\n\n` + lines.join('\n');
+  const ctx = String(context || '').trim();
+  const ctxPart = ctx ? `\nהקשר רקע על המשתמש (להערכת רלוונטיות בלבד):\n${ctx.slice(0, 1200)}\n` : '';
+  const input = `היום ${today}. לפניך הודעות מקבוצות וואטסאפ של עבודה, ממוספרות. אני המשתמש, ו"אני" בשם השולח הוא אני.${ctxPart}\n\n` + lines.join('\n');
   const questions = {};
   msgs.forEach((m, i) => {
     const n = i + 1;
@@ -49,12 +51,12 @@ export function parseDecision(data, count, threshold = THRESHOLD) {
   return out;
 }
 
-export async function prioritize(msgs, { apiKey, today, fetchImpl = fetch, timeoutMs = 45000 }) {
+export async function prioritize(msgs, { apiKey, today, context = '', fetchImpl = fetch, timeoutMs = 45000 }) {
   if (!msgs.length || msgs.length > MAX_PRIORITY_MESSAGES) return null;
   const r = await fetchImpl('https://generativelanguage.googleapis.com/v1beta/decisions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-    body: JSON.stringify(buildDecisionRequest(msgs, today)),
+    body: JSON.stringify(buildDecisionRequest(msgs, today, context)),
     signal: AbortSignal.timeout(timeoutMs)
   });
   if (!r.ok) throw new Error(`decisions ${r.status}: ${(await r.text()).slice(0, 300)}`);

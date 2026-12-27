@@ -308,6 +308,19 @@
   #accList .set-row { flex-wrap: wrap; row-gap: 8px; }
   #accList .set-row .txt { flex: 1 1 160px; min-width: 0; }
   #accList .set-row > .btn { flex: 0 0 auto; }
+  /* Memory tab */
+  .mem-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+  .mem-chip { padding: 6px 12px; border-radius: 999px; font-size: .85rem; font-weight: 600; background: var(--surface-2); color: var(--muted); border: 1px solid transparent; cursor: pointer; }
+  .mem-chip.on { background: var(--accent-soft); color: var(--seg-on); border-color: var(--accent); }
+  .mem-item { padding: 12px 14px; border-bottom: 1px solid rgba(128,128,128,.18); display: flex; flex-direction: column; gap: 6px; }
+  .mem-item:last-child { border-bottom: 0; }
+  .mem-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .mem-top b { font-size: .98rem; }
+  .mem-tag { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: .76rem; font-weight: 600; background: var(--accent-soft); color: var(--seg-on); }
+  .mem-tag.muted { background: rgba(128,128,128,.16); color: var(--muted); }
+  .mem-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+  .mem-rel-row { display: flex; gap: 6px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+  .mem-rel-row select, .mem-rel-row input { flex: 1 1 110px; min-width: 0; }
 </style>
 </head>
 <body>
@@ -320,6 +333,7 @@
       <nav class="tabs" role="tablist" aria-label="ניווט">
         <button class="tab" role="tab" data-tab="home" aria-selected="true"><span class="pill"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg></span><span>בית</span></button>
         <button class="tab" role="tab" data-tab="collections" aria-selected="false"><span class="pill"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg></span><span>אוספים</span></button>
+        <button class="tab" role="tab" data-tab="memory" aria-selected="false"><span class="pill"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.3 7.1 10.8 15.8M15.7 7.1 13.2 15.8M8.5 6h7"/></svg></span><span>זיכרון</span></button>
         <button class="tab" role="tab" data-tab="settings" aria-selected="false"><span class="pill"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></span><span>הגדרות</span><i class="dot" id="settingsDot" hidden></i></button>
       </nav>
     </header>
@@ -399,6 +413,49 @@
         <div class="sec-head"><div><h2>אוספי קבוצות</h2><div class="hint">כל אוסף, כולל "כללי", שולח סיכום משלו בשעה שלו. כל קבוצה נמצאת באוסף אחד בלבד. קבוצה מחוץ לאוספים לא במעקב. אפשר גם ליצור אוסף של אנשי קשר, לסיכום השיחות הפרטיות.</div></div></div>
         <div id="colList"></div>
 
+      </section>
+
+      <!-- MEMORY (LLM-Wiki Entity Graph) -->
+      <section class="view" id="view-memory" hidden>
+        <div class="sec-head"><div><h2>כספת זיכרון והקשר</h2><div class="hint">גרף ישויות, קשרים ויעדים פתוחים שנצבר מקומית לחשבון זה ונשלח כהקשר ל-Gemini בכל סיכום (מבנה LLM-Wiki, פרטי על השרת בלבד).</div></div></div>
+        <div class="card set" style="margin-bottom:16px">
+          <div class="set-row"><div class="txt"><div class="lbl">שימוש בזיכרון כהקשר לסיכומים</div><div class="d" id="memStats">טוען…</div></div><button class="sw-hit" data-act="tgMemEnabled" aria-label="שימוש בזיכרון כהקשר לסיכומים"><span class="sw" id="swMemEn" role="switch" aria-checked="true"></span></button></div>
+          <div class="set-row"><div class="txt"><div class="lbl">למידה אוטומטית מהודעות</div><div class="d">חילוץ עובדות יציבות (תפקידים, כיתות, פרויקטים ויעדים) אחרי כל סיכום יומי</div></div><button class="sw-hit" data-act="tgMemAuto" aria-label="למידה אוטומטית מהודעות"><span class="sw" id="swMemAuto" role="switch" aria-checked="true"></span></button></div>
+          <div class="set-row" style="flex-wrap:wrap;gap:8px">
+            <button class="btn small primary" data-act="memExtract" id="btnMemExtract">למד מההודעות השמורות (7 ימים)</button>
+            <button class="btn small" data-act="memExport">ייצוא Markdown</button>
+            <button class="btn small danger" data-act="memResetAuto">ניקוי למידה אוטומטית</button>
+          </div>
+        </div>
+
+        <div class="sg" style="margin-top:18px">
+          <div class="sg-h" style="display:flex;justify-content:space-between;align-items:center"><span>עוגנים קבועים (מאושרים)</span><button class="btn small tonal" data-act="newAnchor">+ הוספת עוגן</button></div>
+          <div class="sg-d">עובדות בסיס קבועות (ילדים, כיתות, תפקיד, מטרות) — לעולם לא נמחקות בדעיכה ומקבלות עדיפות בכל סיכום.</div>
+          <div class="card" id="memAnchors"><div class="empty">טוען…</div></div>
+        </div>
+
+        <div class="sg">
+          <div class="sg-h" style="display:flex;justify-content:space-between;align-items:center"><span>פרויקטים ויעדים פתוחים</span><button class="btn small tonal" data-act="newProject">+ הוספת יעד</button></div>
+          <div class="sg-d">אירועים עתידיים, פרויקטים ומשימות שנעקבות לאורך זמן (יעדים שמועדם עבר מנוקים אוטומטית).</div>
+          <div class="card" id="memProjects"><div class="empty">טוען…</div></div>
+        </div>
+
+        <div class="sg">
+          <div class="sg-h" style="display:flex;justify-content:space-between;align-items:center"><span>גרף ישויות וקשרים</span><button class="btn small tonal" data-act="newEntity">+ הוספת ישות</button></div>
+          <input id="memSearch" type="search" class="field" placeholder="חיפוש לפי שם, תפקיד או קשר" autocomplete="off" style="margin-bottom:4px">
+          <div class="mem-chips" id="memFilterChips">
+            <button type="button" class="mem-chip on" data-mfilter="all">הכול</button>
+            <button type="button" class="mem-chip" data-mfilter="person">אנשים</button>
+            <button type="button" class="mem-chip" data-mfilter="family">ילדים וכיתות</button>
+            <button type="button" class="mem-chip" data-mfilter="org">תפקידים וארגונים</button>
+          </div>
+          <div class="card" id="memEntities"><div class="empty">טוען…</div></div>
+        </div>
+
+        <details class="fold" data-key="memlog" style="margin-top:18px">
+          <summary><h2>יומן זיכרון (log.md)</h2></summary>
+          <div class="card" id="memLog" style="padding:10px 14px;font-size:.86rem"><div class="empty">אין רשומות עדיין</div></div>
+        </details>
       </section>
 
       <section class="view" id="view-settings" hidden>
@@ -565,7 +622,7 @@
     let res;
     try {
       // the Pi can be slow while it reconnects: give up after 40s and say so instead of hanging silently
-      res = await fetch(path, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(path.includes('/summarize') ? 300000 : 40000) });
+      res = await fetch(path, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout((path.includes('/summarize') || path.includes('/memory/extract')) ? 300000 : 40000) });
     } catch (e) {
       const msg = 'השרת לא הגיב בזמן. נסו שוב בעוד רגע.';
       toast(msg, 5000, 'err');
@@ -1008,6 +1065,155 @@
     window.scrollTo(0, 0);
     if (v === 'settings' && state) loadModels();
     if (v === 'home') loadDashboard();
+    if (v === 'memory' && state) loadMemory();
+  }
+
+  /* ---------- Memory (LLM-Wiki Entity Graph) ---------- */
+  const MEM_CAT = { child: 'ילד/ה', class: 'כיתה', role: 'תפקיד', goal: 'מטרה', other: 'כללי' };
+  const MEM_ETYPE = { person: 'אדם', child: 'ילד/ה', class: 'כיתה', role: 'תפקיד', org: 'ארגון', group: 'קבוצה' };
+  const MEM_REL = { TEACHER_OF: 'מחנך/ת של', PARENT_OF: 'הורה של', CLASS_OF: 'כיתה של', ROLE_IN: 'תפקיד ב', LEADS: 'מוביל/ה', PART_OF: 'חלק מ', RELATED_TO: 'קשור/ה ל' };
+  const fmtIsoDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) ? s.split('-').reverse().join('.') : (s || '');
+  let memState = null, memFilter = 'all';
+
+  async function loadMemory() {
+    if (!cur) return;
+    const d = await api(`/api/accounts/${cur}/memory`);
+    if (!d || !d.ok) return;
+    memState = d;
+    renderMemory();
+  }
+
+  function renderMemory() {
+    if (!memState) return;
+    const s = memState.stats || {};
+    $('#swMemEn').setAttribute('aria-checked', String(memState.enabled !== false));
+    $('#swMemAuto').setAttribute('aria-checked', String(memState.autoExtract !== false));
+    $('#memStats').textContent = `${thou(s.anchors || 0)} עוגנים · ${thou(s.entities || 0)} ישויות · ${thou(s.relations || 0)} קשרים · ${thou(s.openProjects || 0)} יעדים פתוחים`;
+
+    const cols = collections(acc() || {});
+    const colName = cid => (cols.find(c => c.id === cid) || {}).name || '';
+
+    // Anchors
+    const ancs = memState.anchors || [];
+    $('#memAnchors').innerHTML = ancs.length ? ancs.map(a => `<div class="mem-item">
+      <div class="mem-top"><span class="mem-tag">${esc(MEM_CAT[a.category] || a.category)}</span>${a.collectionId ? `<span class="mem-tag muted">${esc(colName(a.collectionId) || a.collectionId)}</span>` : '<span class="mem-tag muted">כלל-חשבוני</span>'}</div>
+      <div>${esc(a.text)}</div>
+      <div class="mem-acts"><button class="btn small" data-act="editAnchor" data-id="${esc(a.id)}">עריכה</button><button class="btn small danger" data-act="delAnchor" data-id="${esc(a.id)}">מחיקה</button></div>
+    </div>`).join('') : '<div class="empty">עוד אין עוגנים. מומלץ להוסיף ילדים, כיתות, תפקיד ומטרות עיקריות.</div>';
+
+    // Projects / Threads
+    const prjs = memState.projects || [];
+    const entBySlug = Object.fromEntries((memState.entities || []).map(e => [e.slug, e]));
+    $('#memProjects').innerHTML = prjs.length ? prjs.map(p => `<div class="mem-item">
+      <div class="mem-top"><b>${esc(p.title)}</b><span class="mem-tag ${p.status === 'done' ? 'muted' : ''}">${p.status === 'done' ? 'הושלם' : 'פתוח'}</span>${p.due_date ? `<span class="mem-tag muted">יעד ${esc(fmtIsoDate(p.due_date))}</span>` : ''}${p.pinned ? '<span class="mem-tag">נעוץ</span>' : ''}</div>
+      ${p.summary ? `<div class="hint">${esc(p.summary)}</div>` : ''}
+      ${(p.entities || []).length ? `<div class="hint">קשור ל: ${p.entities.map(sl => esc((entBySlug[sl] && entBySlug[sl].title) || sl)).join(', ')}</div>` : ''}
+      <div class="mem-acts">
+        <button class="btn small" data-act="toggleProjectDone" data-slug="${esc(p.slug)}">${p.status === 'done' ? 'פתיחה מחדש' : 'סמן כהושלם'}</button>
+        <button class="btn small" data-act="editProject" data-slug="${esc(p.slug)}">עריכה</button>
+        <button class="btn small danger" data-act="delProject" data-slug="${esc(p.slug)}">מחיקה</button>
+      </div>
+    </div>`).join('') : '<div class="empty">אין כרגע פרויקטים או יעדים פתוחים.</div>';
+
+    // Entities
+    const q = ($('#memSearch') && $('#memSearch').value || '').trim().toLowerCase();
+    const ents = (memState.entities || []).filter(e => {
+      if (memFilter === 'person' && e.entity_type !== 'person') return false;
+      if (memFilter === 'family' && !['child', 'class'].includes(e.entity_type)) return false;
+      if (memFilter === 'org' && !['role', 'org', 'group'].includes(e.entity_type)) return false;
+      if (!q) return true;
+      const hay = [e.title, e.role, ...(e.aliases || []), ...(e.notes || [])].join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+    $('#memEntities').innerHTML = ents.length ? ents.map(e => {
+      const relHtml = (e.relations || []).map(r => `${esc(MEM_REL[r.rel] || r.rel)} <b>${esc((entBySlug[r.to] && entBySlug[r.to].title) || r.to)}</b>`).join(' · ');
+      const colTags = (e.collections || []).map(c => colName(c)).filter(Boolean).join(', ');
+      return `<div class="mem-item">
+        <div class="mem-top">
+          <b>${esc(e.title)}</b>
+          <span class="mem-tag">${esc(MEM_ETYPE[e.entity_type] || e.entity_type)}</span>
+          <span class="mem-tag muted">${e.status === 'confirmed' ? 'מאושר' : 'נלמד'}</span>
+          ${e.pinned ? '<span class="mem-tag">נעוץ</span>' : ''}
+        </div>
+        ${e.role ? `<div>תפקיד: ${esc(e.role)}</div>` : ''}
+        ${relHtml ? `<div class="hint">${relHtml}</div>` : ''}
+        <div class="hint">${thou(e.mentions || 1)} אזכורים · נראה לאחרונה ${esc(fmtIsoDate(e.last_seen))}${colTags ? ' · ' + esc(colTags) : ''}</div>
+        <div class="mem-acts">
+          <button class="btn small" data-act="pinEntity" data-slug="${esc(e.slug)}">${e.pinned ? 'בטל נעיצה' : 'נעיצה'}</button>
+          <button class="btn small" data-act="editEntity" data-slug="${esc(e.slug)}">עריכה</button>
+          <button class="btn small danger" data-act="delEntity" data-slug="${esc(e.slug)}">מחיקה</button>
+        </div>
+      </div>`;
+    }).join('') : '<div class="empty">לא נמצאו ישויות מתאימות.</div>';
+
+    // Log
+    const logs = memState.log || [];
+    $('#memLog').innerHTML = logs.length ? logs.map(l => `<div class="pv" style="padding:4px 0;border-bottom:1px solid rgba(128,128,128,.12)">${esc(l.replace(/^##\s*/, ''))}</div>`).join('') : '<div class="empty">אין רשומות עדיין</div>';
+  }
+
+  function openAnchorSheet(itemId) {
+    const a = itemId && (memState?.anchors || []).find(x => x.id === itemId);
+    const cols = collections(acc() || {});
+    openSheet(a ? 'עריכת עוגן' : 'עוגן חדש', `
+      <label class="lbl2" for="mAncCat">קטגוריה</label>
+      <select id="mAncCat" class="field">${Object.entries(MEM_CAT).map(([k, v]) => `<option value="${k}" ${(a ? a.category : 'child') === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
+      <label class="lbl2" for="mAncCol">היקף (לא חובה)</label>
+      <select id="mAncCol" class="field"><option value="">כלל-חשבוני (לכל האוספים)</option>${cols.map(c => `<option value="${esc(c.id)}" ${a && a.collectionId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+      <label class="lbl2" for="mAncText">תיאור העוגן</label>
+      <textarea id="mAncText" class="field" rows="3" maxlength="240" placeholder="למשל: דניאל לומד בכיתה ג1 בבית ספר עמישב">${esc(a ? a.text : '')}</textarea>`,
+      `<button class="btn" data-act="closeSheet">ביטול</button><button class="btn primary" data-act="saveAnchor" data-id="${esc(itemId || '')}">שמירה</button>`);
+  }
+
+  function openProjectSheet(slug) {
+    const p = slug && (memState?.projects || []).find(x => x.slug === slug);
+    const cols = collections(acc() || {});
+    openSheet(p ? 'עריכת יעד / פרויקט' : 'יעד או פרויקט חדש', `
+      <label class="lbl2" for="mPrjTitle">כותרת</label>
+      <input id="mPrjTitle" class="field" maxlength="120" value="${esc(p ? p.title : '')}" placeholder="למשל: הכנות לטיול שנתי / בגרות ביולוגיה">
+      <label class="lbl2" for="mPrjDue">תאריך יעד (לא חובה)</label>
+      <input id="mPrjDue" type="date" class="field" value="${esc((p && p.due_date) || '')}">
+      <label class="lbl2" for="mPrjCol">אוסף משויך (לא חובה)</label>
+      <select id="mPrjCol" class="field"><option value="">כללי</option>${cols.map(c => `<option value="${esc(c.id)}" ${p && (p.collections || []).includes(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+      <label class="lbl2" for="mPrjSum">פירוט קצר</label>
+      <textarea id="mPrjSum" class="field" rows="3" maxlength="300">${esc(p ? p.summary : '')}</textarea>`,
+      `<button class="btn" data-act="closeSheet">ביטול</button><button class="btn primary" data-act="saveProject" data-slug="${esc(slug || '')}">שמירה</button>`);
+  }
+
+  let editEntityRels = [];
+  function renderEditRels() {
+    const ents = memState?.entities || [];
+    const bySlug = Object.fromEntries(ents.map(e => [e.slug, e]));
+    $('#mEntRelList').innerHTML = editEntityRels.length ? editEntityRels.map((r, idx) => `<div class="pv" style="display:flex;justify-content:space-between;align-items:center;padding:4px 0">
+      <span>${esc(MEM_REL[r.rel] || r.rel)} <b>${esc((bySlug[r.to] && bySlug[r.to].title) || r.to)}</b></span>
+      <button type="button" class="btn small danger" data-act="rmEditRel" data-idx="${idx}">הסרה</button>
+    </div>`).join('') : '<div class="hint">אין קשרים עדיין</div>';
+  }
+
+  function openEntitySheet(slug) {
+    const e = slug && (memState?.entities || []).find(x => x.slug === slug);
+    const cols = collections(acc() || {});
+    const others = (memState?.entities || []).filter(x => x.slug !== slug);
+    editEntityRels = (e && e.relations ? e.relations : []).map(r => ({ ...r }));
+    openSheet(e ? 'עריכת ישות' : 'ישות חדשה', `
+      <label class="lbl2" for="mEntTitle">שם</label>
+      <input id="mEntTitle" class="field" maxlength="80" value="${esc(e ? e.title : '')}" placeholder="למשל: רינה / כיתה ג1">
+      <label class="lbl2" for="mEntType">סוג</label>
+      <select id="mEntType" class="field">${Object.entries(MEM_ETYPE).map(([k, v]) => `<option value="${k}" ${(e ? e.entity_type : 'person') === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
+      <label class="lbl2" for="mEntRole">תפקיד / שיוך (לא חובה)</label>
+      <input id="mEntRole" class="field" maxlength="120" value="${esc(e ? e.role : '')}" placeholder="למשל: מחנכת, רכז שכבה">
+      <label class="lbl2" for="mEntAliases">שמות נוספים / כינויים (מופרדים בפסיק)</label>
+      <input id="mEntAliases" class="field" maxlength="200" value="${esc(e ? (e.aliases || []).join(', ') : '')}">
+      <label class="lbl2" for="mEntCol">אוסף משויך (לא חובה)</label>
+      <select id="mEntCol" class="field"><option value="">כל האוספים</option>${cols.map(c => `<option value="${esc(c.id)}" ${e && (e.collections || []).includes(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+      <label class="lbl2">קשרים לישויות אחרות</label>
+      <div id="mEntRelList"></div>
+      ${others.length ? `<div class="mem-rel-row">
+        <select id="mRelType" class="field">${Object.entries(MEM_REL).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>
+        <select id="mRelTo" class="field">${others.map(o => `<option value="${esc(o.slug)}">${esc(o.title)}</option>`).join('')}</select>
+        <button type="button" class="btn small" data-act="addEditRel">הוספה</button>
+      </div>` : '<div class="hint">כדי להוסיף קשר, צריך לפחות עוד ישות אחת.</div>'}`,
+      `<button class="btn" data-act="closeSheet">ביטול</button><button class="btn primary" data-act="saveEntity" data-slug="${esc(slug || '')}">שמירה</button>`);
+    renderEditRels();
   }
 
   /* ---------- Gemini model picker ---------- */
@@ -1056,6 +1262,7 @@
     const a = acc(); const c = id ? a.collections[id] : null;
     const groups = a.monitoredGroups || {};
     editor = { id: c ? c.id : null, selected: new Set(c ? c.jids : []), enabled: c ? c.enabled !== false : true };
+    const prioOn = !!(c && c.priority);
     editor.order = Object.keys(groups).sort((x, y) => {
       const sx = editor.selected.has(x) ? 1 : 0, sy = editor.selected.has(y) ? 1 : 0;
       if (sx !== sy) return sy - sx;
@@ -1074,7 +1281,9 @@
       <div class="pick" id="ePick"></div>
       <label class="lbl2" for="ePrompt">הנחיה נוספת לאוסף <span class="muted" style="font-weight:400">(לא חובה)</span></label>
       <textarea id="ePrompt" class="field" rows="4" maxlength="1500" placeholder="מה חשוב או לא חשוב דווקא באוסף הזה. למשל: התמקד בהסעות ובאסיפות הורים">${esc((c && c.prompt) || '')}</textarea>
-      <p class="hint" style="margin-top:6px">הנחיה זו מצטרפת להנחיה הכללית שבהגדרות ומשלימה אותה עבור אוסף זה.</p>`,
+      <p class="hint" style="margin-top:6px">הנחיה זו מצטרפת להנחיה הכללית שבהגדרות ומשלימה אותה עבור אוסף זה.</p>
+      <div class="set-row" style="margin-top:10px"><div class="txt"><div class="lbl">סינון הודעות חשובות</div><div class="d">רק הודעות חשובות או דחופות נכנסות לסיכום, מסומנות 🔴🟠🟡 (Gemini Decision 2). אם אין כאלה, לא נשלח סיכום. הסינון מנוסח לעבודה.</div></div>
+        <button class="sw-hit" data-act="tgEditorPriority" aria-label="סינון הודעות חשובות"><span class="sw" id="ePrio" role="switch" aria-checked="${prioOn}"></span></button></div>`,
       `${c ? '<button class="btn danger" data-act="delCol">מחיקה</button>' : ''}<button class="btn" data-act="closeSheet">ביטול</button><button class="btn primary" data-act="saveCol">שמירה</button>`);
     renderPicker();
   }
@@ -1098,7 +1307,7 @@
     const has = $('#eHas').getAttribute('aria-checked') === 'true';
     const time = has ? $('#eTime').value : null;
     if (has && !time) return toast('יש לבחור שעה');
-    const d = await api(`/api/accounts/${cur}/collections`, 'POST', { id: editor.id, name, time, jids: [...editor.selected], enabled: editor.enabled, prompt: $('#ePrompt').value });
+    const d = await api(`/api/accounts/${cur}/collections`, 'POST', { id: editor.id, name, time, jids: [...editor.selected], enabled: editor.enabled, prompt: $('#ePrompt').value, priority: $('#ePrio').getAttribute('aria-checked') === 'true' });
     if (!d.ok) return toast(d.error || 'השמירה נכשלה');
     closeSheet(); toast('האוסף נשמר'); load(true);
   }
@@ -1364,6 +1573,118 @@
       const sw = $('#eHas'); const on = sw.getAttribute('aria-checked') !== 'true';
       sw.setAttribute('aria-checked', on); $('#eTime').hidden = !on;
     },
+    async tgEditorPriority() {
+      const sw = $('#ePrio'); sw.setAttribute('aria-checked', sw.getAttribute('aria-checked') !== 'true');
+    },
+    async tgMemEnabled() {
+      const on = $('#swMemEn').getAttribute('aria-checked') !== 'true';
+      const d = await api(`/api/accounts/${cur}/memory/settings`, 'POST', { enabled: on });
+      if (d.ok) { memState.enabled = d.enabled; renderMemory(); toast(d.enabled ? 'הקשר הזיכרון הופעל' : 'הקשר הזיכרון כובה'); }
+    },
+    async tgMemAuto() {
+      const on = $('#swMemAuto').getAttribute('aria-checked') !== 'true';
+      const d = await api(`/api/accounts/${cur}/memory/settings`, 'POST', { autoExtract: on });
+      if (d.ok) { memState.autoExtract = d.autoExtract; renderMemory(); toast(d.autoExtract ? 'למידה אוטומטית הופעלה' : 'למידה אוטומטית כובתה'); }
+    },
+    async memExtract() {
+      const btn = $('#btnMemExtract'); const orig = btn.textContent;
+      btn.textContent = 'לומד מההודעות…'; btn.classList.add('is-busy');
+      const d = await api(`/api/accounts/${cur}/memory/extract`, 'POST');
+      btn.textContent = orig; btn.classList.remove('is-busy');
+      if (!d.ok) return toast(d.error || 'הלמידה נכשלה', 5000, 'err');
+      if (d.alreadyRunning) return toast('תהליך למידה כבר רץ ברקע');
+      toast(`הלמידה הושלמה: +${d.createdEntities} ישויות, +${d.createdProjects} יעדים (${d.processed} אוספים)`);
+      loadMemory();
+    },
+    async memExport() {
+      const cols = collections(acc() || {});
+      openSheet('ייצוא Markdown (תואם second-brain)', `
+        <p class="hint">בחרו אוסף (מומלץ אוספים מקצועיים בלבד, ללא מידע משפחתי) לייצוא כדף Markdown.</p>
+        <label class="lbl2" for="mExpCol">אוסף</label>
+        <select id="mExpCol" class="field"><option value="">כל החשבון</option>${cols.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>
+        <textarea id="mExpOut" class="field" rows="9" readonly style="margin-top:10px;font-family:monospace;font-size:.82rem"></textarea>`,
+        `<button class="btn" data-act="closeSheet">סגירה</button><button class="btn" data-act="memExportCopy">העתקה</button><button class="btn primary" data-act="memExportLoad">הפקה</button>`);
+      A.memExportLoad();
+    },
+    async memExportLoad() {
+      const cid = ($('#mExpCol') && $('#mExpCol').value) || '';
+      const d = await api(`/api/accounts/${cur}/memory/export${cid ? '?collectionId=' + encodeURIComponent(cid) : ''}`);
+      if (d.ok && $('#mExpOut')) $('#mExpOut').value = d.markdown || '';
+    },
+    async memExportCopy() {
+      const txt = ($('#mExpOut') && $('#mExpOut').value) || '';
+      if (!txt) return;
+      try { await navigator.clipboard.writeText(txt); toast('ה-Markdown הועתק'); } catch (e) { toast('לא ניתן להעתיק אוטומטית'); }
+    },
+    async memResetAuto() {
+      if (!await confirmSheet('ניקוי למידה אוטומטית', 'יימחקו כל הישויות והיעדים שנלמדו אוטומטית. עוגנים ידניים וישויות נעוצות יישמרו.', 'ניקוי', true)) return;
+      closeSheet();
+      const d = await api(`/api/accounts/${cur}/memory/reset`, 'POST', { mode: 'auto' });
+      if (d.ok) { toast(`נוקו ${d.deletedEntities} ישויות ו-${d.deletedProjects} יעדים`); loadMemory(); }
+    },
+    async newAnchor() { openAnchorSheet(null); },
+    async editAnchor(el) { openAnchorSheet(el.dataset.id); },
+    async saveAnchor(el) {
+      const text = $('#mAncText').value.trim();
+      if (!text) return toast('יש להזין טקסט לעוגן');
+      const d = await api(`/api/accounts/${cur}/memory/anchor`, 'POST', { itemId: el.dataset.id || undefined, category: $('#mAncCat').value, collectionId: $('#mAncCol').value || null, text });
+      if (!d.ok) return toast(d.error || 'השמירה נכשלה');
+      closeSheet(); toast('העוגן נשמר'); loadMemory();
+    },
+    async delAnchor(el) {
+      const d = await api(`/api/accounts/${cur}/memory/anchor/${encodeURIComponent(el.dataset.id)}`, 'DELETE');
+      if (d.ok) { toast('העוגן נמחק'); loadMemory(); }
+    },
+    async newProject() { openProjectSheet(null); },
+    async editProject(el) { openProjectSheet(el.dataset.slug); },
+    async saveProject(el) {
+      const title = $('#mPrjTitle').value.trim();
+      if (!title) return toast('יש להזין כותרת');
+      const col = $('#mPrjCol').value;
+      const d = await api(`/api/accounts/${cur}/memory/project`, 'POST', { slug: el.dataset.slug || undefined, title, due_date: $('#mPrjDue').value || null, collections: col ? [col] : [], summary: $('#mPrjSum').value });
+      if (!d.ok) return toast(d.error || 'השמירה נכשלה');
+      closeSheet(); toast('היעד נשמר'); loadMemory();
+    },
+    async toggleProjectDone(el) {
+      const p = (memState?.projects || []).find(x => x.slug === el.dataset.slug); if (!p) return;
+      const next = p.status === 'done' ? 'open' : 'done';
+      const d = await api(`/api/accounts/${cur}/memory/project`, 'POST', { ...p, status: next });
+      if (d.ok) { toast(next === 'done' ? 'סומן כהושלם' : 'נפתח מחדש'); loadMemory(); }
+    },
+    async delProject(el) {
+      const d = await api(`/api/accounts/${cur}/memory/project/${encodeURIComponent(el.dataset.slug)}`, 'DELETE');
+      if (d.ok) { toast('היעד נמחק'); loadMemory(); }
+    },
+    async newEntity() { openEntitySheet(null); },
+    async editEntity(el) { openEntitySheet(el.dataset.slug); },
+    async addEditRel() {
+      const rel = $('#mRelType').value, to = $('#mRelTo').value;
+      if (!to || editEntityRels.some(r => r.rel === rel && r.to === to)) return;
+      editEntityRels.push({ rel, to, evidence: 'ידני' });
+      renderEditRels();
+    },
+    async rmEditRel(el) { editEntityRels.splice(Number(el.dataset.idx), 1); renderEditRels(); },
+    async saveEntity(el) {
+      const title = $('#mEntTitle').value.trim();
+      if (!title) return toast('יש להזין שם לישות');
+      const col = $('#mEntCol').value;
+      const d = await api(`/api/accounts/${cur}/memory/entity`, 'POST', {
+        slug: el.dataset.slug || undefined, title, entity_type: $('#mEntType').value,
+        role: $('#mEntRole').value, aliases: $('#mEntAliases').value,
+        collections: col ? [col] : [], relations: editEntityRels, status: 'confirmed'
+      });
+      if (!d.ok) return toast(d.error || 'השמירה נכשלה');
+      closeSheet(); toast('הישות נשמרה'); loadMemory();
+    },
+    async pinEntity(el) {
+      const e = (memState?.entities || []).find(x => x.slug === el.dataset.slug); if (!e) return;
+      const d = await api(`/api/accounts/${cur}/memory/entity`, 'POST', { ...e, pinned: !e.pinned, status: !e.pinned ? 'confirmed' : e.status });
+      if (d.ok) { toast(!e.pinned ? 'הישות ננעצה' : 'הנעיצה הוסרה'); loadMemory(); }
+    },
+    async delEntity(el) {
+      const d = await api(`/api/accounts/${cur}/memory/entity/${encodeURIComponent(el.dataset.slug)}`, 'DELETE');
+      if (d.ok) { toast('הישות נמחקה'); loadMemory(); }
+    },
     async saveCol() { await saveEditor(); },
     async delCol() {
       const id = editor && editor.id; if (!id) return;
@@ -1519,6 +1840,8 @@
 
   document.addEventListener('click', e => {
     const tab = e.target.closest('.tab'); if (tab) return setView(tab.dataset.tab);
+    const mf = e.target.closest('[data-mfilter]');
+    if (mf) { memFilter = mf.dataset.mfilter; $$('#memFilterChips .mem-chip').forEach(b => b.classList.toggle('on', b === mf)); renderMemory(); return; }
     const f = e.target.closest('[data-filter]');
     if (e.target.id === 'sheet') return closeSheet(false);
     const el = e.target.closest('[data-act]');
@@ -1531,6 +1854,7 @@
   });
   document.addEventListener('input', e => {
     if (e.target.id === 'eSearch') renderPicker();
+    else if (e.target.id === 'memSearch') renderMemory();
     else if (e.target.id === 'ppSearch') { clearTimeout(ppTimer); const v = e.target.value; ppTimer = setTimeout(() => ppSuggest(v), 180); }
     else if (e.target.id === 'arSearch') { clearTimeout(arTimer); const v = e.target.value; arTimer = setTimeout(() => arSuggest(v), 180); }
     else if (e.target.id === 'prompt') e.target.dataset.dirty = '1';
@@ -1539,7 +1863,8 @@
     const t = e.target;
     if (t.matches('#ePick input')) { t.checked ? editor.selected.add(t.dataset.jid) : editor.selected.delete(t.dataset.jid); $('#eCount').textContent = editor.selected.size; }
     else if (t.id === 'extraPhone') { await api(`/api/accounts/${cur}/delivery-settings`, 'POST', { customPhone: t.value }); toast('ההגדרה נשמרה בהצלחה'); load(true); }
-    else if (t.id === 'accSel') { cur = t.value; store('cur', cur); renderAll(); if (view === 'home') loadDashboard().catch(() => {}); }
+    else if (t.id === 'accSel') { cur = t.value; store('cur', cur); renderAll(); if (view === 'home') loadDashboard().catch(() => {}); if (view === 'memory') loadMemory(); }
+    else if (t.id === 'mExpCol') { A.memExportLoad(); }
     else if (t.id === 'effortSel') {
       const d = await api('/api/gemini/effort', 'POST', { effort: t.value });
       toast(d.ok ? 'רמת החשיבה נשמרה' : 'השמירה נכשלה');
@@ -1561,7 +1886,7 @@
   });
   document.addEventListener('focusin', e => { if (e.target.id === 'arSearch' && !e.target.value) arSuggest(''); if (e.target.id === 'ppSearch' && !e.target.value) ppSuggest(''); });
 
-  setView(['home', 'collections', 'settings'].includes(view) ? view : 'home');
+  setView(['home', 'collections', 'memory', 'settings'].includes(view) ? view : 'home');
   // stale-while-revalidate: show the last known state at once, then refresh from the server
   try {
     const cached = store('statusCache');

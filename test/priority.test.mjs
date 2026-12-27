@@ -7,7 +7,7 @@ const answers = (pairs) => ({ answers: Object.fromEntries(pairs.flatMap(([imp, u
 
 test('request: two yes/no questions per message, keys valid for the API', () => {
   const req = buildDecisionRequest(msgs(3), '10.12.2026');
-  assert.equal(req.model, 'gemini-decision-1');
+  assert.equal(req.model, 'gemini-decision-2');
   const keys = Object.keys(req.questions);
   assert.equal(keys.length, 6);
   for (const k of keys) assert.match(k, /^[A-Za-z0-9_-]{1,64}$/);
@@ -50,6 +50,13 @@ test('prioritize: sends key and body, returns tags and tokens', async () => {
   assert.equal(Object.keys(JSON.parse(seen.opts.body).questions).length, 4);
   assert.deepEqual(r.tags.map(x => x.tag), ['🟡', '']);
   assert.equal(r.tokens, 42);
+});
+
+test('request: optional background context is included and capped', () => {
+  const req = buildDecisionRequest(msgs(1), '28.12.2026', 'רינה היא מחנכת כיתה ג1');
+  assert.ok(req.input.includes('רינה היא מחנכת כיתה ג1'));
+  const big = buildDecisionRequest(msgs(1), '28.12.2026', 'א'.repeat(3000));
+  assert.ok(big.input.length < 1800);
 });
 
 test('prioritize: API error (e.g. 429 free-tier limit) throws', async () => {

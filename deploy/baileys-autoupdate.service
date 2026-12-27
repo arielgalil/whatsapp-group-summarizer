@@ -1,0 +1,14 @@
+[Unit]
+Description=Weekly auto-update for @whiskeysockets/baileys (same major, with rollback)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Change User, WorkingDirectory, and node path to match your install
+User=pi
+WorkingDirectory=/home/pi/whatsapp-summarizer
+ExecStart=/usr/bin/env node /home/pi/whatsapp-summarizer/update-baileys.mjs
+Nice=19
+StandardOutput=journal
+StandardError=journal

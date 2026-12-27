@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Baileys auto-update weekly on Sunday at 03:00
+
+[Timer]
+OnCalendar=Sun *-*-* 03:00:00
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

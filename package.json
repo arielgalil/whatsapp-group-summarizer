@@ -5,7 +5,7 @@
   "type": "module",
   "license": "MIT",
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "scripts": {
     "start": "node --experimental-global-webcrypto server.js",
@@ -13,7 +13,7 @@
     "test:security": "node test/security.mjs"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "6.7.24",
+    "@whiskeysockets/baileys": "7.3.1",
     "express": "^4.19.2",
     "pino": "^9.0.0",
     "qrcode": "^1.5.3"

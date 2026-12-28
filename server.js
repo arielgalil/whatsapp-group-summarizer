@@ -18,7 +18,7 @@ import { dayKey, lastDays, bumpDaily, pruneDaily, seriesOf, totalOf } from './da
 import { prioritize, PRIORITY_PROMPT } from './priority.js';
 import { downsample, hourlyCounts, quietGroups, activeUnmonitored, collectionStats, peopleStats, uptimePct } from './insights.js';
 import {
-  ENTITY_TYPES, ANCHOR_CATEGORIES, RELATION_TYPES, PROJECT_TYPES, LIMITS, SCHEMA_MD,
+  ENTITY_TYPES, ANCHOR_CATEGORIES, RELATION_TYPES, PROJECT_TYPES, LIMITS, SCHEMA_MD, EXTRACTION_RESPONSE_SCHEMA,
   isoDay, sanitizeText, normalizeName, slugify, isValidSlug,
   serializeEntityMd, parseEntityMd, serializeProjectMd, parseProjectMd,
   serializeAnchorsMd, parseAnchorsMd, renderIndexMd, formatLogEntry,
@@ -1076,7 +1076,12 @@ async function extractMemoryForMessages(accountId, { messagesByGroup, collection
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.geminiApiKey },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: EXTRACTION_RESPONSE_SCHEMA,
+            maxOutputTokens: 4096,
+            temperature: 0.1
+          }
         }),
         signal: AbortSignal.timeout(40000)
       });

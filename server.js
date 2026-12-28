@@ -170,7 +170,6 @@ async function getWaVersion(force = false) {
       const v = [2, 3000, Number(m[1])];
       if (v[2] !== waVersionCache.version[2]) {
         console.log(`[WA version] ${waVersionCache.version.join('.')} -> ${v.join('.')}`);
-        notify('wa-version', `ℹ️ גרסת הלקוח של וואטסאפ עודכנה אוטומטית (${v[2]}). אין צורך לעשות דבר.`, { repeatHours: 0 });
       }
       waVersionCache = { version: v, ts: Date.now() };
       return v;
